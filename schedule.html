@@ -24,6 +24,7 @@
       /* Area chips: fixed fills that read on both surfaces. */
       --sp-a: #d92d20; --sp-b: #f08c00; --sp-c: #f2c94c; --sp-me: #2563eb; --sp-dmg: #23873f;
       --sp-xp: #7c3aed; --sp-999: #6b7280; --sp-lc: #0b7c87; --sp-og: #8d5a3b;
+      --sp-fl: #db2777; --sp-itqa: #1e3a8a; --sp-bw: #84cc16;
       --sp-chip-ink: #ffffff; --sp-chip-ink-warm: #2b1a00;
       --sp-off-bg: #eceef3;
       --sp-vac-a: #ece7f6; --sp-vac-b: #ddd4ee; --sp-vac-ink: #4D148C;
@@ -226,6 +227,9 @@
     .k-999 { background: var(--sp-999); }
     .k-LC { background: var(--sp-lc); }
     .k-OG { background: var(--sp-og); }
+    .k-FL { background: var(--sp-fl); }
+    .k-ITQA { background: var(--sp-itqa); }
+    .k-BW { background: var(--sp-bw); color: var(--sp-chip-ink-warm); }
     #grid td.rdo { background: var(--sp-off-bg); color: var(--text-faint); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
     #grid td.off, #grid td.tooff { background: var(--sp-off-bg); color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
     #grid td.vac { background: repeating-linear-gradient(135deg, var(--sp-vac-a) 0 8px, var(--sp-vac-b) 8px 16px); color: var(--sp-vac-ink); font-size: 12px; font-weight: 800; letter-spacing: 0.06em; }
@@ -467,7 +471,7 @@
     </div>
     <div class="keys-panel" id="keys-panel" hidden>
       <h3>Typing on a day</h3>
-      <div class="k"><span class="kk"><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>M</kbd> <kbd>D</kbd> <kbd>X</kbd> <kbd>9</kbd> <kbd>L</kbd> <kbd>O</kbd></span><span>A, B, C, ME, DMG, Xpress, 999, Learning Center, Overgoods. Moves to the next day.</span></div>
+      <div class="k"><span class="kk"><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>M</kbd> <kbd>D</kbd> <kbd>X</kbd> <kbd>9</kbd> <kbd>L</kbd> <kbd>O</kbd> <kbd>F</kbd> <kbd>I</kbd> <kbd>W</kbd></span><span>A, B, C, ME, DMG, Xpress, 999, Learning Center, Overgoods, Floater, ITQA, Belt Walkers. Moves to the next day.</span></div>
       <div class="k"><span class="kk"><kbd>Shift</kbd>+a letter</span><span>Adds a second area. For 999/B type <kbd>9</kbd> then <kbd>Shift</kbd>+<kbd>B</kbd>.</span></div>
       <div class="k"><span class="kk"><kbd>-</kbd></span><span>Day off (a regular day off in Regular schedule).</span></div>
       <div class="k"><span class="kk"><kbd>Backspace</kbd> or <kbd>Delete</kbd></span><span>Clears the day. On one day of vacation you set by hand, it removes the vacation. With several days selected, or with the Clear brush, vacation you set by hand is skipped.</span></div>
@@ -974,7 +978,8 @@
 
   function renderBrushes() {
     var reg = isRegular();
-    var list = P.AREAS.map(function (a) { return { id: a.code, label: a.code === 'XP' ? 'Xpress' : (a.code === 'LC' ? 'Learning' : (a.code === 'OG' ? 'Overgoods' : a.code)), cls: 'chip k-' + a.code, title: a.name + ', key ' + a.key.toUpperCase() }; });
+    var BRUSH_LABEL = { XP: 'Xpress', LC: 'Learning', OG: 'Overgoods', FL: 'Floater', BW: 'Belt walk' };
+    var list = P.AREAS.map(function (a) { return { id: a.code, label: BRUSH_LABEL[a.code] || a.code, cls: 'chip k-' + a.code, title: a.name + ', key ' + a.key.toUpperCase() }; });
     var html = '<span class="lbl">Pick, then click days</span>';
     list.forEach(function (b) {
       html += '<button type="button" class="brush ' + b.cls + '" data-brush="' + b.id + '" aria-pressed="' + (brush === b.id) + '" title="' + esc(b.title) + '">' + esc(b.label) + '</button>';
