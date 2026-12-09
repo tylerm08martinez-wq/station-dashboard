@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SSM Finder — Station 849</title>
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#4D148C">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <style>
+    :root { --brand-ink: #4D148C; --stop: #b91c1c; --go: #15803d; }
+    html[data-theme="dark"] { --brand-ink: #c4b5fd; --stop: #f87171; --go: #4ade80; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: var(--app-bg); color: var(--text);
+      min-height: 100vh; padding: 16px;
+    }
+    header {
+      background: #4D148C; color: #fff;
+      padding: 14px 20px; border-radius: 8px; margin-bottom: 16px;
+      display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    }
+    header h1 { font-size: 18px; font-weight: 700; }
+    .back-link { color: #fff; opacity: .85; text-decoration: none; font-size: 13px; font-weight: 600; }
+    .back-link:hover { opacity: 1; }
+    main { max-width: 860px; margin: 0 auto; display: grid; gap: 14px; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 18px; }
+    .drops { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .drop {
+      display: flex; flex-direction: column; gap: 6px;
+      border: 2px dashed var(--border-strong); border-radius: 8px; padding: 12px 14px; cursor: pointer;
+    }
+    .drop.dragover { border-color: var(--brand-ink); }
+    .drop-title { font-size: 14px; font-weight: 700; color: var(--brand-ink); }
+    .drop-hint { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+    .drop-meta { font-size: 12px; font-weight: 600; }
+    .drop-meta.warn { color: var(--stop); }
+    .drop input { font: inherit; font-size: 12px; color: var(--text); max-width: 100%; }
+    .notice {
+      border-left: 4px solid var(--stop); background: var(--surface);
+      border-radius: 6px; padding: 12px 16px; font-size: 14px; line-height: 1.5;
+    }
+    .headline-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    #ssm-headline { font-size: 26px; font-weight: 800; color: var(--brand-ink); }
+    .sub { font-size: 12px; color: var(--text-muted); }
+    .ssm-group { margin-top: 12px; }
+    .ssm-group-name {
+      font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+      color: var(--text-muted); border-bottom: 1px solid var(--border); padding-bottom: 4px; margin-bottom: 4px;
+    }
+    .ssm-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 9px 0; border-bottom: 1px solid var(--border);
+    }
+    .ssm-row:last-child { border-bottom: 0; }
+    .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .who-name { font-size: 16px; font-weight: 700; }
+    .who-meta { font-size: 12px; color: var(--text-muted); }
+    .phones { display: flex; gap: 8px; flex-wrap: wrap; }
+    .phone {
+      font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap;
+      color: var(--brand-ink); border: 1px solid var(--border-strong); border-radius: 999px; padding: 4px 10px;
+    }
+    .phone small { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
+    .no-phone { font-size: 12px; color: var(--text-muted); }
+    .empty { font-size: 14px; color: var(--text-muted); padding: 8px 0; }
+    details > summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--brand-ink); padding: 4px 0; }
+    .actions { display: flex; justify-content: flex-end; }
+    .btn {
+      padding: 7px 14px; border-radius: 5px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+      background: transparent; color: var(--stop); border: 1px solid var(--border-strong);
+    }
+    @media (max-width: 520px) {
+      body { padding: 10px; }
+      #ssm-headline { font-size: 22px; }
+      .phone { font-size: 15px; padding: 6px 12px; }
+    }
+  </style>
+  <link rel="stylesheet" href="theme.css">
+  <script>(function(){try{if(localStorage.getItem('dashboard_theme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}})();</script>
+  <script src="lib/theme.js"></script>
+</head>
+<body>
+<header>
+  <a class="back-link" href="./">&larr; Dashboard</a>
+  <h1>🦺 SSM Finder</h1>
+</header>
+<main>
+  <section class="panel drops">
+    <label class="drop" id="ssm-drop">
+      <span class="drop-title">1. SSM list</span>
+      <span class="drop-hint">Employees with No Attendance. Drop a new one when FedEx's list changes.</span>
+      <input type="file" id="ssm-file" accept=".xlsx,.xls,.csv">
+      <span class="drop-meta" id="ssm-meta"></span>
+    </label>
+    <label class="drop" id="onprem-drop">
+      <span class="drop-title">2. On Premise</span>
+      <span class="drop-hint">Who is clocked in. Pull a fresh one during the sort and drop it again.</span>
+      <input type="file" id="onprem-file" accept=".xlsx,.xls,.csv">
+      <span class="drop-meta" id="onprem-meta"></span>
+    </label>
+  </section>
+
+  <div class="notice" id="ssm-error" role="alert" hidden></div>
+
+  <section class="panel">
+    <div class="headline-row">
+      <div id="ssm-headline"></div>
+      <div class="sub" id="ssm-sub"></div>
+    </div>
+    <div id="ssm-here"></div>
+  </section>
+
+  <section class="panel" id="ssm-not-in-onprem-panel" hidden>
+    <details id="ssm-not-in-onprem" hidden open></details>
+  </section>
+
+  <section class="panel">
+    <details id="ssm-not-here"></details>
+  </section>
+
+  <div class="actions"><button class="btn" id="ssm-clear" type="button">Clear saved lists</button></div>
+</main>
+
+<script src="lib/csv.js"></script>
+<script src="lib/xlsx.js"></script>
+<script src="lib/xls.js"></script>
+<script src="lib/spreadsheet.js"></script>
+<script src="lib/ssm.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.SsmLib;
+  var KEY = S.STORAGE_KEY;
+  var errorText = '';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function el(id) { return document.getElementById(id); }
+
+  function readRaw() { try { return localStorage.getItem(KEY); } catch (e) { return '{unreadable'; } }
+  function load() { return S.readState(readRaw(), new Date()); }
+  function save(state) { localStorage.setItem(KEY, JSON.stringify(state)); }
+
+  function when(ms) {
+    if (!ms) return '';
+    var d = new Date(ms);
+    var today = S.dayKey(d) === S.dayKey(new Date());
+    var t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return today ? t : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + t;
+  }
+
+  function telHref(raw) {
+    var d = String(raw).replace(/[^\d+]/g, '');
+    return d ? 'tel:' + d : '';
+  }
+
+  function phoneLink(raw, label) {
+    var href = telHref(raw);
+    if (!href) return '';
+    return '<a class="phone" href="' + esc(href) + '">' + esc(S.formatPhone(raw)) +
+      (label ? '<small>' + label + '</small>' : '') + '</a>';
+  }
+
+  function row(p, showTask) {
+    var phones = '';
+    if (p.cell) phones += phoneLink(p.cell, p.home && p.home !== p.cell ? 'cell' : '');
+    if (p.home && p.home !== p.cell) phones += phoneLink(p.home, p.cell ? 'home' : '');
+    var meta = [p.title, p.hireDate ? 'hired ' + p.hireDate : '', showTask && p.task ? p.task : '']
+      .filter(Boolean).map(esc).join(' · ');
+    return '<div class="ssm-row"><div class="who"><span class="who-name">' + esc(p.name) + '</span>' +
+      '<span class="who-meta">' + meta + '</span></div>' +
+      '<div class="phones">' + (phones || '<span class="no-phone">no phone on file</span>') + '</div></div>';
+  }
+
+  function render() {
+    var state = load();
+    var err = el('ssm-error');
+    var msg = errorText || (state.unreadable
+      ? 'The saved SSM lists could not be read on this device. Press Clear saved lists, then drop the reports again.'
+      : '');
+    err.textContent = msg;
+    err.hidden = !msg;
+
+    var ssmMeta = el('ssm-meta');
+    ssmMeta.className = 'drop-meta';
+    ssmMeta.textContent = state.ssm
+      ? state.ssm.people.length + ' people · ' + state.ssm.fileName + (state.ssm.fileTime ? ' · saved ' + when(state.ssm.fileTime) : '')
+      : 'Not loaded yet';
+
+    var opMeta = el('onprem-meta');
+    opMeta.className = 'drop-meta';
+    if (state.onPremise) {
+      opMeta.textContent = state.onPremise.hereCount + ' on premises · ' + state.onPremise.fileName +
+        (state.onPremise.fileTime ? ' · saved ' + when(state.onPremise.fileTime) : '');
+    } else if (state.onPremiseExpired) {
+      opMeta.className = 'drop-meta warn';
+      opMeta.textContent = "Yesterday's pull expired. Drop today's On Premise.";
+    } else {
+      opMeta.textContent = 'Not loaded yet';
+    }
+
+    var v = S.buildView(state);
+    el('ssm-headline').textContent = !state.ssm ? 'Drop the SSM list to start'
+      : v.hasOnPremise ? v.hereCount + ' of ' + v.owedCount + ' here now'
+      : v.owedCount + ' owe an SSM';
+    el('ssm-sub').textContent = state.ssm && !v.hasOnPremise ? "Drop today's On Premise to see who is here" : '';
+
+    var html = '';
+    v.hereByTask.forEach(function (g) {
+      html += '<div class="ssm-group"><div class="ssm-group-name">' + esc(g.task) + '</div>' +
+        g.people.map(function (p) { return row(p, false); }).join('') + '</div>';
+    });
+    if (state.ssm && v.hasOnPremise && !v.hereCount) html = '<div class="empty">Nobody on the SSM list is clocked in on this pull.</div>';
+    el('ssm-here').innerHTML = html;
+
+    var nh = el('ssm-not-here');
+    var wasOpen = nh.open;
+    nh.innerHTML = '<summary>' + (v.hasOnPremise ? 'Not here today' : 'Everyone on the SSM list') + ' (' + v.notHere.length + ')</summary>' +
+      v.notHere.map(function (p) { return row(p, false); }).join('');
+    nh.open = wasOpen;
+    nh.hidden = !state.ssm;
+    nh.parentNode.hidden = !state.ssm;
+
+    var ni = el('ssm-not-in-onprem');
+    ni.innerHTML = '<summary>Not on the On Premise file (' + v.notInOnPremise.length + ')</summary>' +
+      '<div class="sub">New on the SSM list since the last On Premise drop, or not in that report. Drop a fresh On Premise.</div>' +
+      v.notInOnPremise.map(function (p) { return row(p, false); }).join('');
+    ni.hidden = !v.notInOnPremise.length;
+    el('ssm-not-in-onprem-panel').hidden = !v.notInOnPremise.length;
+
+    window.__ssmRenders = (window.__ssmRenders || 0) + 1;
+  }
+
+  function readFileBytes(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(new Uint8Array(reader.result)); };
+      reader.onerror = function () { reject(new Error('The file could not be opened.')); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function handle(kind, file) {
+    if (!file) return;
+    var name = file.name || 'the file';
+    var meta = { fileName: name, fileTime: file.lastModified || Date.now() };
+    readFileBytes(file).then(function (bytes) {
+      return window.SpreadsheetLib.readSpreadsheet(bytes);
+    }).then(function (rows) {
+      var state = load();
+      if (state.unreadable) throw new Error('The saved SSM lists could not be read on this device. Press Clear saved lists first.');
+      if (kind === 'ssm') {
+        save(S.applySsmList(state, S.parseSsmList(rows), meta));
+      } else {
+        var op = S.parseOnPremise(rows);
+        if (!state.ssm) throw new Error('Drop the SSM list first (Employees with No Attendance), then On Premise.');
+        if (!S.isFromToday(meta, new Date())) throw new Error('This On Premise file was saved ' + when(meta.fileTime) + ', not today. Pull a fresh one.');
+        save(S.applyOnPremise(state, op, meta, new Date()));
+      }
+      errorText = '';
+    }).catch(function (e) {
+      errorText = name + ': ' + (e && e.message ? e.message : String(e)) + ' Nothing changed.';
+    }).then(render);
+  }
+
+  function wire(kind, inputId, dropId) {
+    var input = el(inputId);
+    input.addEventListener('change', function () {
+      handle(kind, input.files && input.files[0]);
+      try { input.value = ''; } catch (e) { /* some browsers refuse */ }
+    });
+    var zone = el(dropId);
+    zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('dragover'); });
+    zone.addEventListener('dragleave', function () { zone.classList.remove('dragover'); });
+    zone.addEventListener('drop', function (e) {
+      e.preventDefault();
+      zone.classList.remove('dragover');
+      handle(kind, e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+    });
+  }
+
+  wire('ssm', 'ssm-file', 'ssm-drop');
+  wire('onprem', 'onprem-file', 'onprem-drop');
+
+  el('ssm-clear').addEventListener('click', function () {
+    if (!window.confirm('Clear the saved SSM list and On Premise pull from this device?')) return;
+    try { localStorage.removeItem(KEY); } catch (e) { /* nothing to clear */ }
+    errorText = '';
+    render();
+  });
+
+  // Another tab (or the dashboard) changed the saved lists.
+  window.addEventListener('storage', function (e) { if (!e.key || e.key === KEY) render(); });
+
+  render();
+})();
+</script>
+</body>
+</html>

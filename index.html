@@ -158,6 +158,7 @@
 <script src="lib/time-off.js"></script>
 <script src="lib/attendance-rules.js"></script>
 <script src="lib/command-center.js"></script>
+<script src="lib/ssm.js"></script>
 <script>
   // ── Command Center hub (issue #142, ADR-0006) ────────────────────────────
   // A strictly read-only mirror: it reads the other tools' localStorage and
@@ -334,6 +335,37 @@
       '<div class="tile-link">Open →</div></a>';
   }
 
+  // SSM Finder (ssm.html): counts only, from this device's last drop. Never
+  // names. A missing lib or unreadable value must not break the front page.
+  function ssmTile() {
+    let sum = null;
+    let unreadable = false;
+    try {
+      const st = window.SsmLib.readState(localStorage.getItem(window.SsmLib.STORAGE_KEY), new Date());
+      unreadable = !!st.unreadable;
+      sum = window.SsmLib.summary(st);
+    } catch (e) { sum = null; }
+    if (unreadable) return launcherTile('🦺', 'SSM', 'Saved lists could not be read', 'ssm.html');
+    if (!sum) return launcherTile('🦺', 'SSM', 'Drop reports', 'ssm.html');
+    if (sum.here === null) {
+      return '<a class="tile" href="ssm.html" style="border-top-color:var(--border)">' +
+        '<div class="tile-ico">🦺</div>' +
+        '<div class="tile-label">SSM</div>' +
+        '<div class="tile-big">–</div>' +
+        '<div class="tile-sub">' + sum.owed + ' owe an SSM' +
+        '<br><span class="freshness">Drop today&#39;s On Premise</span></div>' +
+        '<div class="tile-link">Open →</div></a>';
+    }
+    const t = 'On Premise saved ' + new Date(sum.onPremiseTime).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return '<a class="tile ' + (sum.here ? 'warn' : 'ok') + '" href="ssm.html">' +
+      '<div class="tile-ico">🦺</div>' +
+      '<div class="tile-label">SSM</div>' +
+      '<div class="tile-big">' + sum.here + '</div>' +
+      '<div class="tile-sub">' + sum.here + ' of ' + sum.owed + ' here who owe an SSM' +
+      '<br><span class="freshness">' + t + '</span></div>' +
+      '<div class="tile-link">Open →</div></a>';
+  }
+
   function launcherTile(icon, name, mid, href) {
     return '<a class="tile" href="' + href + '" style="border-top-color:var(--border)">' +
       '<div class="tile-ico">' + icon + '</div>' +
@@ -484,6 +516,7 @@
       checklistTile(model.checklist) +
       attendanceTile(model.attendance) +
       masterlistTile(model.masterlist) +
+      ssmTile() +
       ibnoTile(model.ibno) +
       launcherTile('🔁', 'DSW', 'Catch In-Area 12s', 'dsw.html') +
       launcherTile('📍', 'Address Catcher', 'Fix known bad addresses', 'address-catcher.html') +
