@@ -58,13 +58,6 @@
     .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .who-name { font-size: 16px; font-weight: 700; }
     .who-meta { font-size: 12px; color: var(--text-muted); }
-    .phones { display: flex; gap: 8px; flex-wrap: wrap; }
-    .phone {
-      font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap;
-      color: var(--brand-ink); border: 1px solid var(--border-strong); border-radius: 999px; padding: 4px 10px;
-    }
-    .phone small { font-weight: 400; color: var(--text-muted); margin-left: 4px; }
-    .no-phone { font-size: 12px; color: var(--text-muted); }
     .empty { font-size: 14px; color: var(--text-muted); padding: 8px 0; }
     details > summary { cursor: pointer; font-size: 14px; font-weight: 700; color: var(--brand-ink); padding: 4px 0; }
     .actions { display: flex; justify-content: flex-end; }
@@ -75,7 +68,33 @@
     @media (max-width: 520px) {
       body { padding: 10px; }
       #ssm-headline { font-size: 22px; }
-      .phone { font-size: 15px; padding: 6px 12px; }
+    }
+    .headline-side { display: flex; align-items: center; gap: 12px; }
+    .btn-print { background: #4D148C; border-color: #4D148C; color: #fff; padding: 9px 20px; font-size: 14px; }
+    .btn-print:hover { background: #3b0f6d; }
+    .btn[hidden] { display: none; }
+
+    /* The paper list. Only this prints, black on white in either theme, so it
+       uses literal colors. Screen never shows it. */
+    #ssm-sheet { display: none; }
+    @page { size: letter portrait; margin: 0.5in; }
+    @media print {
+      html, html[data-theme="dark"], body, html[data-theme="dark"] body { background: #fff !important; color: #000 !important; }
+      body { padding: 0; min-height: 0; }
+      header, main { display: none !important; }
+      #ssm-sheet { display: block; color: #000; }
+      .sheet-top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3pt solid #000; padding-bottom: 6pt; }
+      .sheet-title { font-size: 24pt; font-weight: 800; line-height: 1.1; }
+      .sheet-count { font-size: 12pt; margin-top: 2pt; }
+      .sheet-when { font-size: 11pt; text-align: right; line-height: 1.4; }
+      .sheet-group { margin-top: 15pt; }
+      .sheet-group.keep { break-inside: avoid; }
+      .sheet-area { display: flex; justify-content: space-between; font-size: 13pt; font-weight: 800; border-bottom: 1.5pt solid #000; padding-bottom: 2pt; break-after: avoid; }
+      .sheet-row { display: flex; align-items: center; gap: 13pt; padding: 8pt 2pt; border-bottom: .75pt solid #999; break-inside: avoid; }
+      .sheet-box { flex: none; width: 19pt; height: 19pt; border: 1.75pt solid #000; border-radius: 2pt; }
+      .sheet-name { flex: 1; font-size: 17pt; font-weight: 700; }
+      .sheet-title-job { font-size: 10pt; color: #333; text-align: right; }
+      .sheet-empty { font-size: 14pt; margin-top: 16pt; }
     }
   </style>
   <link rel="stylesheet" href="theme.css">
@@ -91,14 +110,14 @@
   <section class="panel drops">
     <label class="drop" id="ssm-drop">
       <span class="drop-title">1. SSM list</span>
-      <span class="drop-hint">Employees with No Attendance. Drop a new one when FedEx's list changes.</span>
-      <input type="file" id="ssm-file" accept=".xlsx,.xls,.csv">
+      <span class="drop-hint">Employees with No Attendance. You can drop both reports at once, anywhere on this page.</span>
+      <input type="file" multiple id="ssm-file" accept=".xlsx,.xls,.csv">
       <span class="drop-meta" id="ssm-meta"></span>
     </label>
     <label class="drop" id="onprem-drop">
       <span class="drop-title">2. On Premise</span>
       <span class="drop-hint">Who is clocked in. Pull a fresh one during the sort and drop it again.</span>
-      <input type="file" id="onprem-file" accept=".xlsx,.xls,.csv">
+      <input type="file" multiple id="onprem-file" accept=".xlsx,.xls,.csv">
       <span class="drop-meta" id="onprem-meta"></span>
     </label>
   </section>
@@ -108,7 +127,10 @@
   <section class="panel">
     <div class="headline-row">
       <div id="ssm-headline"></div>
-      <div class="sub" id="ssm-sub"></div>
+      <div class="headline-side">
+        <div class="sub" id="ssm-sub"></div>
+        <button class="btn btn-print" id="ssm-print" type="button" hidden>Print list</button>
+      </div>
     </div>
     <div id="ssm-here"></div>
   </section>
@@ -123,6 +145,8 @@
 
   <div class="actions"><button class="btn" id="ssm-clear" type="button">Clear saved lists</button></div>
 </main>
+
+<div id="ssm-sheet"></div>
 
 <script src="lib/csv.js"></script>
 <script src="lib/xlsx.js"></script>
@@ -155,27 +179,36 @@
     return today ? t : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + t;
   }
 
-  function telHref(raw) {
-    var d = String(raw).replace(/[^\d+]/g, '');
-    return d ? 'tel:' + d : '';
-  }
-
-  function phoneLink(raw, label) {
-    var href = telHref(raw);
-    if (!href) return '';
-    return '<a class="phone" href="' + esc(href) + '">' + esc(S.formatPhone(raw)) +
-      (label ? '<small>' + label + '</small>' : '') + '</a>';
-  }
-
   function row(p, showTask) {
-    var phones = '';
-    if (p.cell) phones += phoneLink(p.cell, p.home && p.home !== p.cell ? 'cell' : '');
-    if (p.home && p.home !== p.cell) phones += phoneLink(p.home, p.cell ? 'home' : '');
     var meta = [p.title, p.hireDate ? 'hired ' + p.hireDate : '', showTask && p.task ? p.task : '']
       .filter(Boolean).map(esc).join(' · ');
     return '<div class="ssm-row"><div class="who"><span class="who-name">' + esc(p.name) + '</span>' +
-      '<span class="who-meta">' + meta + '</span></div>' +
-      '<div class="phones">' + (phones || '<span class="no-phone">no phone on file</span>') + '</div></div>';
+      '<span class="who-meta">' + meta + '</span></div></div>';
+  }
+
+  function longDate(d) {
+    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', year: 'numeric' });
+  }
+
+  // An area stays on one page, unless it is too long to fit on one anyway.
+  // The printed list: only the people here now, by area, with a box to tick.
+  function sheet(state, v) {
+    var html = '<div class="sheet-top"><div><div class="sheet-title">SSM List</div>' +
+      (v.hasOnPremise ? '<div class="sheet-count">' + v.hereCount + ' here now, of ' + v.owedCount + ' who owe one</div>' : '') +
+      '</div><div class="sheet-when">' + esc(longDate(new Date())) +
+      (v.hasOnPremise && state.onPremise.fileTime ? '<br>On Premise saved ' + esc(when(state.onPremise.fileTime)) : '') + '</div></div>';
+    if (!v.hereCount) {
+      return html + '<div class="sheet-empty">' + (v.hasOnPremise
+        ? 'Nobody on the SSM list is clocked in on this pull.'
+        : 'Drop the SSM list and today\'s On Premise before printing.') + '</div>';
+    }
+    return html + v.hereByTask.map(function (g) {
+      return '<div class="sheet-group' + (g.people.length <= 15 ? ' keep' : '') + '"><div class="sheet-area"><span>' + esc(g.task) + '</span><span>' + g.people.length + '</span></div>' +
+        g.people.map(function (p) {
+          return '<div class="sheet-row"><span class="sheet-box"></span><span class="sheet-name">' + esc(p.name) + '</span>' +
+            '<span class="sheet-title-job">' + esc(p.title) + '</span></div>';
+        }).join('') + '</div>';
+    }).join('');
   }
 
   function render() {
@@ -198,6 +231,10 @@
     if (state.onPremise) {
       opMeta.textContent = state.onPremise.hereCount + ' on premises · ' + state.onPremise.fileName +
         (state.onPremise.fileTime ? ' · saved ' + when(state.onPremise.fileTime) : '');
+      if (state.onPremise.fileTime && Date.now() - state.onPremise.fileTime > 60 * 60 * 1000) {
+        opMeta.className = 'drop-meta warn';
+        opMeta.textContent += '. Over an hour old, so pull a fresh one.';
+      }
     } else if (state.onPremiseExpired) {
       opMeta.className = 'drop-meta warn';
       opMeta.textContent = "Yesterday's pull expired. Drop today's On Premise.";
@@ -234,6 +271,9 @@
     ni.hidden = !v.notInOnPremise.length;
     el('ssm-not-in-onprem-panel').hidden = !v.notInOnPremise.length;
 
+    el('ssm-print').hidden = !v.hereCount;
+    el('ssm-sheet').innerHTML = sheet(state, v);
+
     window.__ssmRenders = (window.__ssmRenders || 0) + 1;
   }
 
@@ -246,47 +286,76 @@
     });
   }
 
-  function handle(kind, file) {
-    if (!file) return;
-    var name = file.name || 'the file';
-    var meta = { fileName: name, fileTime: file.lastModified || Date.now() };
-    readFileBytes(file).then(function (bytes) {
-      return window.SpreadsheetLib.readSpreadsheet(bytes);
-    }).then(function (rows) {
+  // Any mix of the two reports, in either slot or anywhere on the page: each
+  // file is recognized by its header, and the SSM list is applied first.
+  // Saved once at the end, so a bad file in the batch changes nothing.
+  var queue = Promise.resolve();
+  function handle(files) {
+    files = Array.from(files || []);
+    if (!files.length) return;
+    queue = queue.then(function () { return loadFiles(files); });
+  }
+
+  function loadFiles(files) {
+    var name = '';
+    return Promise.all(files.map(function (file) {
+      return readFileBytes(file).then(function (bytes) {
+        return window.SpreadsheetLib.readSpreadsheet(bytes);
+      }).then(function (rows) {
+        return { rows: rows, kind: S.detect(rows), name: file.name || 'the file', time: file.lastModified || Date.now() };
+      }, function (e) {
+        name = file.name || 'the file';
+        throw e;
+      });
+    })).then(function (found) {
       var state = load();
       if (state.unreadable) throw new Error('The saved SSM lists could not be read on this device. Press Clear saved lists first.');
-      if (kind === 'ssm') {
-        save(S.applySsmList(state, S.parseSsmList(rows), meta));
-      } else {
-        var op = S.parseOnPremise(rows);
+      var seen = {};
+      found.forEach(function (f) {
+        name = f.name;
+        if (!f.kind) throw new Error('This is not Employees with No Attendance or On Premise.');
+        if (seen[f.kind]) throw new Error('Two files are the same report. Drop one of each.');
+        seen[f.kind] = f;
+      });
+      var list = seen.ssmList;
+      var op = seen.onPremise;
+      if (list) {
+        name = list.name;
+        state = S.applySsmList(state, S.parseSsmList(list.rows), { fileName: list.name, fileTime: list.time });
+      }
+      if (op) {
+        name = op.name;
+        var meta = { fileName: op.name, fileTime: op.time };
         if (!state.ssm) throw new Error('Drop the SSM list first (Employees with No Attendance), then On Premise.');
         if (!S.isFromToday(meta, new Date())) throw new Error('This On Premise file was saved ' + when(meta.fileTime) + ', not today. Pull a fresh one.');
-        save(S.applyOnPremise(state, op, meta, new Date()));
+        state = S.applyOnPremise(state, S.parseOnPremise(op.rows), meta, new Date());
       }
+      save(state);
       errorText = '';
     }).catch(function (e) {
-      errorText = name + ': ' + (e && e.message ? e.message : String(e)) + ' Nothing changed.';
+      errorText = (name ? name + ': ' : '') + (e && e.message ? e.message : String(e)) + ' Nothing changed.';
     }).then(render);
   }
 
-  function wire(kind, inputId, dropId) {
-    var input = el(inputId);
+  ['ssm-file', 'onprem-file'].forEach(function (id) {
+    var input = el(id);
     input.addEventListener('change', function () {
-      handle(kind, input.files && input.files[0]);
+      handle(input.files);
       try { input.value = ''; } catch (e) { /* some browsers refuse */ }
     });
-    var zone = el(dropId);
-    zone.addEventListener('dragover', function (e) { e.preventDefault(); zone.classList.add('dragover'); });
+  });
+  ['ssm-drop', 'onprem-drop'].forEach(function (id) {
+    var zone = el(id);
+    zone.addEventListener('dragover', function () { zone.classList.add('dragover'); });
     zone.addEventListener('dragleave', function () { zone.classList.remove('dragover'); });
-    zone.addEventListener('drop', function (e) {
-      e.preventDefault();
-      zone.classList.remove('dragover');
-      handle(kind, e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
-    });
-  }
-
-  wire('ssm', 'ssm-file', 'ssm-drop');
-  wire('onprem', 'onprem-file', 'onprem-drop');
+    zone.addEventListener('drop', function () { zone.classList.remove('dragover'); });
+  });
+  // The whole page takes a drop: a near miss must not open the file instead.
+  document.addEventListener('dragover', function (e) { e.preventDefault(); });
+  document.addEventListener('drop', function (e) {
+    e.preventDefault();
+    handle(e.dataTransfer && e.dataTransfer.files);
+  });
 
   el('ssm-clear').addEventListener('click', function () {
     if (!window.confirm('Clear the saved SSM list and On Premise pull from this device?')) return;
@@ -295,8 +364,21 @@
     render();
   });
 
+  el('ssm-print').addEventListener('click', function () {
+    render(); // a page left open overnight must not print yesterday's people
+    if (!el('ssm-print').hidden) window.print();
+  });
+  window.addEventListener('beforeprint', render);
+  window.addEventListener('focus', render); // refreshes the age warning
+
   // Another tab (or the dashboard) changed the saved lists.
   window.addEventListener('storage', function (e) { if (!e.key || e.key === KEY) render(); });
+
+  // Clear phone numbers the first release saved on this device.
+  try {
+    var cleaned = S.stripPhones(readRaw());
+    if (cleaned) localStorage.setItem(KEY, cleaned);
+  } catch (e) { /* storage blocked: nothing saved to clean */ }
 
   render();
 })();
