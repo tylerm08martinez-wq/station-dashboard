@@ -328,7 +328,13 @@
         var meta = { fileName: op.name, fileTime: op.time };
         if (!state.ssm) throw new Error('Drop the SSM list first (Employees with No Attendance), then On Premise.');
         if (!S.isFromToday(meta, new Date())) throw new Error('This On Premise file was saved ' + when(meta.fileTime) + ', not today. Pull a fresh one.');
-        state = S.applyOnPremise(state, S.parseOnPremise(op.rows), meta, new Date());
+        var parsed = S.parseOnPremise(op.rows);
+        state = S.applyOnPremise(state, parsed, meta, new Date());
+        // A pull of one selected row would otherwise read as "nobody is here".
+        if (state.ssm.people.length && !Object.keys(state.onPremise.matches).length) {
+          throw new Error('This On Premise file has ' + parsed.total + (parsed.total === 1 ? ' person' : ' people') +
+            ' in it and nobody from the SSM list. Pull it again for all employees.');
+        }
       }
       save(state);
       errorText = '';
@@ -354,7 +360,10 @@
   document.addEventListener('dragover', function (e) { e.preventDefault(); });
   document.addEventListener('drop', function (e) {
     e.preventDefault();
-    handle(e.dataTransfer && e.dataTransfer.files);
+    var files = e.dataTransfer && e.dataTransfer.files;
+    if (files && files.length) { handle(files); return; }
+    errorText = 'The browser did not hand over a file. Save the report first, then use Choose Files.';
+    render();
   });
 
   el('ssm-clear').addEventListener('click', function () {
