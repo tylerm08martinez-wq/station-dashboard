@@ -230,6 +230,7 @@
     .k-OG { background: var(--sp-og); }
     .k-FL { background: var(--sp-fl); }
     .k-ITQA { background: var(--sp-itqa); }
+    .k-custom, .custom-job { background: var(--sp-999); color: var(--sp-chip-ink); }
     .k-BW { background: var(--sp-bw); color: var(--sp-chip-ink-warm); }
     #grid td.rdo { background: var(--sp-off-bg); color: var(--text-faint); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; }
     #grid td.off, #grid td.tooff { background: var(--sp-off-bg); color: var(--text-muted); font-size: 12px; font-weight: 700; letter-spacing: 0.06em; }
@@ -280,6 +281,12 @@
 
     /* Settings and backup */
     .settings { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+    .management { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+    .management details[open] { flex: 1 1 560px; min-width: 0; }
+    .management .settings { margin: 6px 0; }
+    .manage-body { padding: 0 16px 12px; }
+    .manage-body .bar { margin: 6px 0; }
+    .management summary { font-size: 14px; }
     .settings summary { cursor: pointer; padding: 12px 16px; font-weight: 700; }
     .settings .body { padding: 4px 16px 16px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
     .settings h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); margin-bottom: 6px; }
@@ -314,7 +321,7 @@
     body.screenshot .view-note,
     body.screenshot .file-zone,
     body.screenshot #notices,
-    body.screenshot .brushes,
+    body.screenshot .management, body.screenshot .brushes,
     body.screenshot .hint,
     body.screenshot .hint-row,
     body.screenshot #keys-panel,
@@ -348,7 +355,7 @@
         background: var(--surface) !important; color: var(--text) !important; padding: 0;
         -webkit-print-color-adjust: exact; print-color-adjust: exact;
       }
-      .back-link, .bar-1, .bar-2, .view-note, .file-zone, #notices, .brushes, .hint-row, #keys-panel,
+      .back-link, .bar-1, .bar-2, .view-note, .file-zone, #notices, .management, .brushes, .hint-row, #keys-panel,
       .addrow, .legend, #save-ok, #backup-nudge, #dup-warning, .settings, .banner .acts, #grid .rm, #grid .noid, #grid .pf,
       .theme-toggle { display: none !important; }
       .scroll { overflow: visible; }
@@ -466,6 +473,34 @@
     <p class="msg err dup-warning" id="dup-warning" role="status" hidden></p>
     <div id="notices" aria-live="polite"></div>
 
+    <div class="management">
+      <details class="settings">
+        <summary>Availability · <span id="pause-count"></span></summary>
+        <div class="manage-body">
+          <form id="pause-form" class="bar">
+            <select id="pause-person" aria-label="Admin to make inactive" required></select>
+            <select id="pause-reason" aria-label="Reason"><option>Leave</option><option>Suspension</option><option>Other</option></select>
+            <label>Expected return <input id="return-date" type="date" aria-label="Expected return (optional)"></label>
+            <button class="btn btn-gray" id="pause-save">Make inactive</button>
+          </form>
+          <p class="muted">Inactive admins stay off both grids until you restore them. The optional date is a reminder only. Saved days stay intact.</p>
+          <div id="inactive"></div>
+        </div>
+      </details>
+      <details class="settings">
+        <summary>Areas &amp; jobs</summary>
+        <div class="manage-body">
+          <form class="bar" id="job-form">
+            <label>Job <input id="job-name" type="text" maxlength="48" placeholder="Cage C Damages" required></label>
+            <label>Code <input id="job-code" type="text" size="5" maxlength="4" placeholder="CCD" required></label>
+            <button class="btn btn-gray" id="job-add">Add job</button>
+          </form>
+          <p class="muted">Use 1–4 letters or numbers. The code stays the same in schedules and pictures when you rename a job.</p>
+          <div id="jobs"></div>
+          <div id="job-error" class="msg err" role="status"></div>
+        </div>
+      </details>
+    </div>
     <div class="brushes" id="brushes"></div>
     <div class="hint-row">
       <p class="hint">Click a day and type its area letter, or pick a color and click days. <button type="button" class="keys-btn" id="keys-btn" aria-expanded="false" aria-controls="keys-panel">Keys</button></p>
@@ -735,7 +770,7 @@
     var prev = undoStack.pop();
     // Undoing a change to the people (or My order) redraws the rows; undoing
     // a day never moves them.
-    var ids = function (s) { return s.people.map(function (p) { return p.id; }).join(','); };
+    var ids = function (s) { return P.activePeople(s).map(function (p) { return p.id; }).join(','); };
     if (ids(prev) !== ids(state)) rowOrder = null;
     var keep = {};
     VIEW_KEYS.forEach(function (k) { keep[k] = state.settings[k]; });
@@ -850,6 +885,7 @@
     renderFileZone();
     renderNotices();
     renderDupWarning();
+    renderManagement();
     renderBrushes();
     renderHiddenNote();
     renderGrid();
@@ -985,10 +1021,66 @@
     $('hidden-note-text').textContent = n ? n + (n === 1 ? ' asked-off request hidden by you' : ' asked-off requests hidden by you') : '';
   }
 
+  var renderedJobs = null;
+  function changeJob(action, code, name) {
+    var result = P.editJob(state, action, code, name);
+    $('job-error').textContent = result.error || '';
+    return commit(result.state, { reorder: true });
+  }
+  $('job-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (changeJob('add', $('job-code').value, $('job-name').value)) this.reset();
+  });
+  $('jobs').addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    var row = b.closest('[data-job]');
+    changeJob(b.hasAttribute('data-rename') ? 'rename' : 'remove', row.dataset.job, row.querySelector('input').value);
+  });
+  function renderManagement() {
+    var jobs = (state.jobs || []).map(function (j) {
+      return '<div class="bar" data-job="' + j.code + '"><strong>' + j.code + '</strong>' +
+        '<input type="text" data-job-name aria-label="Name for ' + j.code + '" maxlength="48" value="' + esc(j.name) + '">' +
+        '<button type="button" class="btn btn-gray" data-rename>Rename</button>' +
+        '<button type="button" class="btn btn-gray">Remove</button></div>';
+    }).join('');
+    if (jobs !== renderedJobs) {
+      $('jobs').innerHTML = jobs;
+      renderedJobs = jobs;
+    }
+    if (brush && !['off', 'vac', 'clear'].includes(brush) && !P.areaCodes(state).includes(brush)) brush = null;
+    var inactive = state.people.filter(function (p) { return p.pause; });
+    var due = inactive.filter(function (p) { return p.pause.until && p.pause.until <= today(); });
+    $('pause-count').textContent = inactive.length + ' inactive' + (due.length ? ' · ' + due.length + ' due' : '');
+    var selected = $('pause-person').value;
+    $('pause-person').innerHTML = '<option value="">Choose admin</option>' + P.activePeople(state).map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (selected === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>';
+    }).join('');
+    $('inactive').innerHTML = inactive.map(function (p) {
+      var date = p.pause.until;
+      return '<div class="bar"><strong>' + esc(p.name) + '</strong>' + esc(p.pause.reason) +
+        (date ? ' · Expected ' + mdy(date) + (date <= today() ? ' (due)' : '') : '') +
+        '<button type="button" class="btn btn-gray" data-resume="' + esc(p.id) + '">Restore</button></div>';
+    }).join('');
+  }
+  $('pause-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (commit(P.setPause(state, $('pause-person').value, {
+      reason: $('pause-reason').value, until: $('return-date').value
+    }), { reorder: true })) this.reset();
+  });
+  $('inactive').addEventListener('click', function (e) {
+    var button = e.target.closest('[data-resume]');
+    if (button) commit(P.setPause(state, button.dataset.resume, null), { reorder: true });
+  });
+
   function renderBrushes() {
     var reg = isRegular();
     var BRUSH_LABEL = { XP: 'Xpress', LC: 'Learning', OG: 'Overgoods', FL: 'Floater', BW: 'Belt walk' };
-    var list = P.AREAS.map(function (a) { return { id: a.code, label: BRUSH_LABEL[a.code] || a.code, cls: 'chip k-' + a.code, title: a.name + ', key ' + a.key.toUpperCase() }; });
+    var list = P.areasFor(state).map(function (a) {
+      if (!AREA[a.code]) return { id: a.code, label: a.code + ' · ' + a.name, cls: 'chip custom-job', title: a.name };
+      return { id: a.code, label: BRUSH_LABEL[a.code] || a.code, cls: 'chip k-' + a.code, title: a.name + ', key ' + a.key.toUpperCase() };
+    });
     var html = '<span class="lbl">Pick, then click days</span>';
     list.forEach(function (b) {
       html += '<button type="button" class="brush ' + b.cls + '" data-brush="' + b.id + '" aria-pressed="' + (brush === b.id) + '" title="' + esc(b.title) + '">' + esc(b.label) + '</button>';
@@ -1001,7 +1093,7 @@
   }
 
   function currentOrder(cols) {
-    var ids = state.people.map(function (p) { return p.id; });
+    var ids = P.activePeople(state).map(function (p) { return p.id; });
     var fresh = rowOrder && rowOrder.length === ids.length && ids.every(function (id) { return rowOrder.indexOf(id) !== -1; });
     if (!fresh) {
       if (isRegular()) rowOrder = P.orderRegular(state, state.settings.sort, sortWeekday);
@@ -1047,7 +1139,7 @@
       if (r.changed) cls.push('chg');
     }
     if (r.kind === 'area') {
-      inner = '<span class="chip k-' + esc(r.areas[0]) + '">' + esc(r.areas.join('/')) + '</span>';
+      inner = '<span class="chip k-' + (AREA[r.areas[0]] ? r.areas[0] : 'custom') + '">' + esc(r.areas.join('/')) + '</span>';
       label = r.areas.join(' and ');
     }
     if (wkstart) cls.push('wkstart');
@@ -1068,7 +1160,7 @@
   function nameCellHtml(p) {
     if (editing && editing.id === p.id) {
       var days = '<span class="ed-days" role="group" aria-label="Regular days off"><span>Off</span>' + DAYS.map(function (d, wd) {
-        return '<label title="' + FULL_DAYS[wd] + ' is a regular day off"><input type="checkbox" class="ed-off" data-weekday="' + wd + '"' + (isRegularOff(p.id, wd) ? ' checked' : '') +
+        return '<label title="' + FULL_DAYS[wd] + ' is a regular day off"><input type="checkbox" class="ed-off" data-weekday="' + wd + '"' + (p.pause ? ' disabled' : '') + (isRegularOff(p.id, wd) ? ' checked' : '') +
           ' aria-label="' + FULL_DAYS[wd] + ' off">' + d.charAt(0) + '</label>';
       }).join('') + '</span>';
       return '<th class="name" scope="row"><div class="editor">' +
@@ -1129,7 +1221,7 @@
     h += '<th class="days" scope="col" title="Days worked in the range shown">Days</th></tr></thead><tbody>';
 
     if (!order.length) {
-      h += '<tr><td class="empty-row" colspan="' + (cols.length + 2) + '">No admins yet. Add the first one below.</td></tr>';
+      h += '<tr><td class="empty-row" colspan="' + (cols.length + 2) + '">' + (state.people.length ? 'All admins are inactive. Open Availability to restore someone.' : 'No admins yet. Add the first one below.') + '</td></tr>';
     }
     order.forEach(function (id) {
       var p = personById(id);
@@ -1141,8 +1233,8 @@
       h += '<td class="days">' + (c.daysWorked[p.id] || 0) + '</td></tr>';
     });
     h += '</tbody><tfoot>';
-    P.AREAS.forEach(function (a) {
-      h += '<tr data-count="' + a.code + '"><th class="name" scope="row"><span class="mini k-' + a.code + '">' + a.code + '</span>' + (a.name === a.code ? '' : esc(a.name)) + '</th>';
+    P.areasFor(state).forEach(function (a) {
+      h += '<tr data-count="' + a.code + '"><th class="name" scope="row"><span class="mini k-' + (AREA[a.code] ? a.code : 'custom') + '">' + a.code + '</span>' + (a.name === a.code ? '' : esc(a.name)) + '</th>';
       c.byArea[a.code].forEach(function (n, ci) { h += countCell(n, a.code).replace('<td class="', '<td class="' + (!reg && ci > 0 && cols[ci].weekday === 0 ? 'wkstart ' : '')); });
       h += '<td class="days"></td></tr>';
     });
@@ -1201,7 +1293,7 @@
     state.people.forEach(function (p, i) {
       html += '<tr data-person="' + esc(p.id) + '"><th scope="row">' + esc(p.name) + '</th>';
       for (var wd = 0; wd < 7; wd++) {
-        html += '<td' + (wd === 0 || wd === 6 ? ' class="wkend"' : '') + '><input type="checkbox" data-weekday="' + wd + '"' + (isRegularOff(p.id, wd) ? ' checked' : '') +
+        html += '<td' + (wd === 0 || wd === 6 ? ' class="wkend"' : '') + '><input type="checkbox" data-weekday="' + wd + '"' + (p.pause ? ' disabled' : '') + (isRegularOff(p.id, wd) ? ' checked' : '') +
           ' aria-label="' + esc(p.name) + ', ' + FULL_DAYS[wd] + ' is a regular day off"></td>';
       }
       html += '<td class="mv"><button type="button" class="btn btn-gray" data-move="-1" aria-label="Move ' + esc(p.name) + ' up"' + (i === 0 ? ' disabled' : '') + '>&uarr;</button>' +
@@ -1246,7 +1338,7 @@
   // What the selection belongs to. A change to any of it drops the selection.
   function viewSig() {
     var s = state.settings;
-    return [s.view, s.from, s.len, s.sort, sortDate, sortWeekday, state.people.map(function (p) { return p.id; }).join(',')].join('#');
+    return [s.view, s.from, s.len, s.sort, sortDate, sortWeekday, P.activePeople(state).map(function (p) { return p.id; }).join(',')].join('#');
   }
   function refFromKey(key) {
     var cut = key.lastIndexOf('|');
@@ -1857,7 +1949,7 @@
     // were time off or left out of a ragged selection (those copy nothing and
     // leave the target alone). In text from anywhere else a blank never clears.
     if (memClip && (textIn === null || P.sameClipboardText(textIn, memClip.text))) clip = { block: memClip.block, ignored: 0 };
-    else if (textIn) clip = P.decodeClipboard(textIn);
+    else if (textIn) clip = P.decodeClipboard(textIn, state);
     if (!clip || !clip.block.length) { flash('Nothing to paste. Copy some days first.'); return; }
     var r = P.planPaste(state, today(), gridRefs(), targetCells(), clip);
     if (r.state !== state) commit(r.state);
@@ -1921,7 +2013,7 @@
   function unfilledText(n) { return n ? ' ' + dayCount(n) + (n === 1 ? ' is' : ' are') + ' not filled in yet.' : ''; }
   $('copy-picture').addEventListener('click', function () {
     if (readOnly || stale) return;
-    if (!lastGrid.ids.length) { pictureSay('Add an admin first.', false); return; }
+    if (!lastGrid.ids.length) { pictureSay(state.people.length ? 'Restore an admin in Availability first.' : 'Add an admin first.', false); return; }
     var run = ++pictureRun;
     var m = pictureModel();
     var done;
