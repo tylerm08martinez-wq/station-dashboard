@@ -163,6 +163,9 @@
        taken away by a one-off timer; nothing ticks at load. */
     .clip-msg { display: inline-flex; align-items: center; gap: 6px; padding: 3px 12px; border-radius: 999px; background: var(--sp-toast-bg); color: var(--sp-toast-ink); font-size: 12.5px; font-weight: 600; animation: sp-pop 0.16s ease-out; }
     .clip-msg::before { content: "\2713"; font-weight: 800; }
+    .clip-undo { margin-left: 4px; padding: 2px 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+    .clip-undo[hidden] { display: none; }
+    .clip-undo:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
     @keyframes sp-pop { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
     .range-msg { flex-basis: 100%; text-align: right; color: var(--sp-a); font-size: 12.5px; font-weight: 600; }
     .range-msg:empty { display: none; }
@@ -504,14 +507,14 @@
     <div class="brushes" id="brushes"></div>
     <div class="hint-row">
       <p class="hint">Click a day and type its area letter, or pick a color and click days. <button type="button" class="keys-btn" id="keys-btn" aria-expanded="false" aria-controls="keys-panel">Keys</button></p>
-      <p class="clip-msg" id="clip-msg" role="status" aria-live="polite" hidden></p>
+      <p class="clip-msg" id="clip-msg" role="status" aria-live="polite" hidden><span id="clip-text"></span><button type="button" class="clip-undo" id="clip-undo" hidden></button></p>
       <p class="hidden-note" id="hidden-note" role="status" hidden><span id="hidden-note-text"></span><button type="button" class="btn btn-gray" id="show-hidden">Show them</button></p>
     </div>
     <div class="keys-panel" id="keys-panel" hidden>
       <h3>Typing on a day</h3>
       <div class="k"><span class="kk"><kbd>A</kbd> <kbd>B</kbd> <kbd>C</kbd> <kbd>M</kbd> <kbd>D</kbd> <kbd>X</kbd> <kbd>9</kbd> <kbd>L</kbd> <kbd>O</kbd> <kbd>F</kbd> <kbd>I</kbd> <kbd>W</kbd></span><span>A, B, C, ME, DMG, Xpress, 999, Learning Center, Overgoods, Floater, ITQA, Belt Walkers. Moves to the next day.</span></div>
       <div class="k"><span class="kk"><kbd>Shift</kbd>+a letter</span><span>Adds a second area. For 999/B type <kbd>9</kbd> then <kbd>Shift</kbd>+<kbd>B</kbd>.</span></div>
-      <div class="k"><span class="kk"><kbd>-</kbd></span><span>Day off (a regular day off in Regular schedule).</span></div>
+      <div class="k"><span class="kk"><kbd>-</kbd></span><span>Day off (a regular day off in Regular schedule). On a regular day off you cleared or changed for one date, it brings OFF back.</span></div>
       <div class="k"><span class="kk"><kbd>Backspace</kbd> or <kbd>Delete</kbd></span><span>Clears the day. On one day of vacation you set by hand, it removes the vacation. With several days selected, or with the Clear brush, vacation you set by hand is skipped.</span></div>
       <div class="k"><span class="kk"><kbd>V</kbd></span><span>Marks the day, or every selected day, as vacation (VAC). Press it again to remove. Specific dates only.</span></div>
       <div class="k"><span class="kk"><kbd>H</kbd></span><span>Hides the asked-off request on the day, or on every selected day. Press it again to show it. Specific dates only.</span></div>
@@ -677,6 +680,7 @@
   // range, sort or people: render() drops it when its signature differs.
   var sel = null;            // { anchor: key, keys: [key], sig }
   var memClip = null;        // { text, block }: the last copy made here (keeps "time off copies nothing")
+  var clipUndo = null;       // the state the message's Undo goes back to; null when it offers none
   var clipTimer = null;      // the one-off timer that hides the Copied / Pasted line; made on demand
   var keysOpen = false;
   var rangeMsg = '';         // why a typed through date was not used (L5)
@@ -858,6 +862,8 @@
     // Anything that redraws may have made the copied picture old.
     pictureRun += 1;
     $('picture-note').hidden = true;
+    // Any later change or undo withdraws the message's Undo offer.
+    if (clipUndo && undoStack[undoStack.length - 1] !== clipUndo) hideFlash();
     $('unreadable').hidden = !readOnly;
     $('save-error').hidden = !(saveFailed || stale);
     $('save-error-full').hidden = stale || !saveFailed;
@@ -1412,18 +1418,45 @@
     return locked ? ', skipped ' + locked + (vac === locked ? ' on vacation' : ' on time off') : '';
   }
   // The brief confirmation near the grid. One timer, made here, cleared here.
-  function flash(msg) {
-    var el = $('clip-msg');
-    el.textContent = msg;
-    el.hidden = false;
+  // With undoTo (the state before the change) it stays longer and offers Undo.
+  function flash(msg, undoTo) {
+    $('clip-text').textContent = msg;
+    clipUndo = undoTo || null;
+    $('clip-undo').textContent = clipUndo ? 'Undo' : '';
+    $('clip-undo').hidden = !clipUndo;
+    $('clip-msg').hidden = false;
     if (clipTimer) clearTimeout(clipTimer);
-    clipTimer = setTimeout(function () { el.hidden = true; clipTimer = null; }, 3500);
+    clipTimer = setTimeout(hideFlash, clipUndo ? 10000 : 3500);
+  }
+  function hideFlash() {
+    if (clipTimer) clearTimeout(clipTimer);
+    clipTimer = null;
+    clipUndo = null;
+    $('clip-msg').hidden = true;
+  }
+  // Clearing a regular day off changes every week from today, which is easy to
+  // do by accident. Says so when `before` to now cleared any, with an Undo.
+  function noteClearedRegularOff(before) {
+    if (!isRegular() || before === state) return false;
+    var gone = [];
+    P.activePeople(before).forEach(function (p) {
+      for (var wd = 0; wd < 7; wd += 1) {
+        if (P.resolveRegular(before, p.id, wd).kind === 'regularOff' && P.resolveRegular(state, p.id, wd).kind === 'open') gone.push({ name: p.name, wd: wd });
+      }
+    });
+    if (!gone.length) return false;
+    flash(gone.length === 1
+      ? FULL_DAYS[gone[0].wd] + ' is no longer a regular day off for ' + gone[0].name + ', every week from today.'
+      : 'Cleared ' + gone.length + ' regular days off, every week from today.', before);
+    return true;
   }
   // Typing with several days selected: one change, one undo step.
   function fillSel(op, code) {
     var refs = sel.keys.map(refFromKey);
     var out = P.fillCells(state, today(), refs, op, code);
+    var before = state;
     if (out.state !== state) commit(out.state);
+    if (noteClearedRegularOff(before)) return;
     if (!out.filled && !out.skippedLocked) { flash('Nothing to change here.'); return; }
     flash((op === 'clear' ? 'Cleared ' : 'Filled ') + dayCount(out.filled) + skippedText(out.skippedLocked, out.skippedVacation) + '.');
   }
@@ -1537,7 +1570,10 @@
       if (op !== 'clear' && isHandVac(ref)) flash('On vacation. Press V to remove it first.');
       return false;
     }
-    return commit(next, { keepTyped: true });
+    var before = state;
+    var ok = commit(next, { keepTyped: true });
+    noteClearedRegularOff(before);
+    return ok;
   }
 
   function onGridKey(e) {
@@ -1656,7 +1692,9 @@
     var mode = dragMode(ref, shift);
     var next = applyMode(state, ref, mode);
     if (mode === 'clear' && isHandVac(ref)) flash('Cleared 0 days, skipped 1 on vacation.');
+    var before = state;
     if (next !== state) commit(next);
+    noteClearedRegularOff(before);
   }
   function dragOver(ref) {
     var k = refKey(ref);
@@ -1670,6 +1708,8 @@
     armedRemove = null;
     persist();
     render();
+    // Said here, not on mouseup: the redraw can end the drag before the release.
+    noteClearedRegularOff(drag.before);
   }
 
   // ---- the time off file ------------------------------------------------
@@ -1952,7 +1992,9 @@
     else if (textIn) clip = P.decodeClipboard(textIn, state);
     if (!clip || !clip.block.length) { flash('Nothing to paste. Copy some days first.'); return; }
     var r = P.planPaste(state, today(), gridRefs(), targetCells(), clip);
+    var before = state;
     if (r.state !== state) commit(r.state);
+    if (noteClearedRegularOff(before)) return;
     if (!r.pasted && !r.skippedLocked && !r.ignoredTokens) { flash('Nothing to paste here.'); return; }
     flash('Pasted ' + dayCount(r.pasted) + skippedText(r.skippedLocked, r.skippedVacation) +
       (r.ignoredTokens - (r.ignoredVacation || 0) ? ', ignored ' + (r.ignoredTokens - (r.ignoredVacation || 0)) + (r.ignoredTokens - (r.ignoredVacation || 0) === 1 ? ' that is' : ' that are') + ' not an area code' : '') +
@@ -1979,6 +2021,12 @@
   });
 
   $('undo').addEventListener('click', undo);
+  $('clip-undo').addEventListener('click', function () {
+    if (!clipUndo || undoStack[undoStack.length - 1] !== clipUndo) { hideFlash(); return; }
+    undo();
+    var td = findCell(focusKey);
+    if (td) focusTd(td);
+  });
   $('clear-areas').addEventListener('click', function () {
     if (readOnly) return;
     if (!armedClear) { armedClear = true; renderBars(); return; }
